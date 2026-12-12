@@ -46,7 +46,7 @@ Orchestration is ordinary code in `src/pipeline.mjs`, so coordinating costs no t
 - `agents/<role>.md`: model, effort, spending cap per run, tools, skills and instructions
 - `factory.config.json`: parallelism, retries, limits, network allow-list
 - Deploy to your own platform: `factory new ... --deploy-command "npx wrangler deploy" --deploy-url https://...`. This runs your command outside the sandbox with your credentials, so every release waits for your approval. The default target runs the app on this Mac for as long as the controller runs.
-- Install `gitleaks`, `semgrep` and `trivy` for deeper scans. They are picked up automatically and listed as skipped when missing.
+- Install `gitleaks`, `semgrep` and `trivy` for deeper scans. They are picked up automatically from `.cache/bin` or your `PATH`, and listed as skipped when missing. `.cache/` is not in git, so each clone needs its own copy.
 
 ## Safety limits
 

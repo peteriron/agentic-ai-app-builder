@@ -3,10 +3,14 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { cleanEnv, run } from './exec.mjs';
-import { compactLog, readJson } from './util.mjs';
+import { CACHE, compactLog, readJson } from './util.mjs';
 import { git } from './git.mjs';
 
-const has = (bin) => { try { execFileSync('/usr/bin/which', [bin], { stdio: 'ignore' }); return true; } catch { return false; } };
+// Scanners installed in .cache/bin win over the ones on PATH.
+const BIN = path.join(CACHE, 'bin');
+const TRIVY_DB = path.join(CACHE, 'trivy');
+const scanEnv = () => { const env = cleanEnv({ TRIVY_CACHE_DIR: TRIVY_DB }); return { ...env, PATH: `${BIN}:${env.PATH ?? ''}` }; };
+const has = (bin) => { try { execFileSync('/usr/bin/which', [bin], { stdio: 'ignore', env: scanEnv() }); return true; } catch { return false; } };
 
 const SECRET = [
   ['AWS access key', /\bAKIA[0-9A-Z]{16}\b/], ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/], ['GitHub token', /\bgh[pousr]_[A-Za-z0-9]{36,}\b/],
@@ -45,15 +49,15 @@ function licences(app, copyleft) {
 }
 
 export async function scan(app, config, signal) {
-  const opts = { cwd: app, env: cleanEnv(), network: true, timeoutMs: 300000, signal };
+  const opts = { cwd: app, env: scanEnv(), network: true, timeoutMs: 300000, signal };
   const jobs = [secrets(app), Promise.resolve(licences(app, config.copyleftLicenses))];
-  const tool = (name, command, okCodes = [0]) => jobs.push(run(command, opts).then((r) => ({ name, ok: okCodes.includes(r.code), detail: compactLog(r.output, 2500) || 'clean' })));
+  const tool = (name, command, writable = [app]) => jobs.push(run(command, { ...opts, writable }).then((r) => ({ name, ok: r.ok, detail: compactLog(r.output, 2500) || 'clean' })));
   const skipped = [];
   if (fs.existsSync(path.join(app, 'package-lock.json'))) tool('npm audit', 'npm audit --audit-level=high');
-  const optional = (bin, name, command, when = true) => { if (!when) return; if (has(bin)) tool(name, command); else skipped.push(bin); };
+  const optional = (bin, name, command, when = true, writable) => { if (!when) return; if (has(bin)) tool(name, command, writable); else skipped.push(bin); };
   optional('gitleaks', 'gitleaks', 'gitleaks dir . --no-banner --redact');
   optional('semgrep', 'semgrep', 'semgrep scan --config p/default --error --quiet --metrics=off .');
-  optional('trivy', 'trivy', 'trivy fs --quiet --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 --skip-dirs node_modules .');
+  optional('trivy', 'trivy', 'trivy fs --quiet --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 --skip-dirs node_modules .', true, [app, TRIVY_DB]);
   optional('pip-audit', 'pip-audit', 'pip-audit -r requirements.txt', fs.existsSync(path.join(app, 'requirements.txt')));
   const results = await Promise.all(jobs);
   if (skipped.length) results.push({ name: 'Not installed, so skipped', ok: true, detail: skipped.join(', ') });
