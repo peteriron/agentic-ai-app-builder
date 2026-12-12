@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App factory</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f3f5f8, #111418); --surface: light-dark(#ffffff, #191d22); --line: light-dark(#d9dee6, #313842); --track: light-dark(#e6eaf0, #2a3038);
+  --text: light-dark(#17202c, #edf0f4); --muted: light-dark(#566173, #9ba6b5); --blue: light-dark(#257de0, #338ced); --blue-ink: light-dark(#1b64be, #84b9f3);
+  --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; --warn-bg: light-dark(#fff6df, #33290f);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.45 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+main, header { max-width: 1240px; margin: auto; padding: 0 24px; }
+header { display: flex; align-items: center; gap: 16px; padding-top: 24px; padding-bottom: 16px; flex-wrap: wrap; }
+h1 { font-size: 24px; margin: 0; letter-spacing: -.01em; } h2 { font-size: 17px; margin: 0 0 12px; } h3 { font-size: 15px; margin: 0 0 8px; }
+p { margin: 0; } .muted { color: var(--muted); } .num { font-variant-numeric: tabular-nums; } .grow { flex: 1; }
+button, input, textarea { font: inherit; color: inherit; }
+button { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button:hover { border-color: var(--muted); } button.primary { background: light-dark(#1b64be, #1b64be); border-color: transparent; color: #fff; }
+button.link { border: 0; background: none; padding: 0; color: var(--blue-ink); text-decoration: underline; text-underline-offset: 2px; }
+a { color: var(--blue-ink); } :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; }
+#notice:not(:empty) { background: var(--warn-bg); border-radius: 8px; padding: 10px 14px; margin-bottom: 18px; }
+.totals { display: flex; gap: 8px 40px; flex-wrap: wrap; margin-bottom: 20px; }
+.totals b { display: block; font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
+.product { border-top: 1px solid var(--line); padding: 16px 0; } .product:first-of-type { border-top: 0; padding-top: 4px; } .product:last-child { padding-bottom: 0; }
+.row { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; }
+.name { font-size: 17px; font-weight: 600; border: 0; background: none; padding: 0; text-align: left; }
+.name::before { content: "▸"; display: inline-block; width: 18px; color: var(--muted); } .name[aria-expanded=true]::before { content: "▾"; }
+.state { display: inline-flex; align-items: center; gap: 6px; } .state::before { content: attr(data-icon); font-weight: 700; }
+.good::before { color: var(--good); } .warn::before { color: light-dark(#9a6700, #fbb315); } .bad::before { color: var(--bad); } .run::before { color: var(--blue); }
+.stages { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; list-style: none; margin: 12px 0 8px; padding: 0; }
+.stages li { font-size: 13px; color: var(--muted); } .stages li::before { content: ""; display: block; height: 8px; background: var(--track); margin-bottom: 5px; overflow: hidden; }
+.stages li:first-child::before { border-radius: 4px 0 0 4px; } .stages li:last-child::before { border-radius: 0 4px 4px 0; }
+.stages .done::before { background: var(--blue); } .stages .now { color: var(--text); font-weight: 600; }
+.stages .now::before { background: linear-gradient(90deg, var(--blue) var(--part, 50%), var(--track) var(--part, 50%)); } .stages .now.good::before { background: var(--good); } .stages .now.warn::before { background: var(--warn); } .stages .now.bad::before { background: var(--bad); }
+.needs { background: var(--warn-bg); border-radius: 8px; padding: 10px 14px; margin-top: 10px; white-space: pre-line; }
+.actions { align-items: center; display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.detail { display: grid; grid-template-columns: 1.3fr 1fr; gap: 24px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); } .detail > div { min-width: 0; }
+.detail ul { list-style: none; margin: 0 0 16px; padding: 0; } .detail li { padding: 3px 0; overflow-wrap: anywhere; }
+.log { max-height: 330px; overflow: auto; font-size: 13px; } time { color: var(--muted); margin-right: 8px; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; } .columns > section { min-width: 0; }
+.agent { display: grid; grid-template-columns: 110px 1fr auto; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--line); } .agent:first-of-type { border-top: 0; } .agent .act { grid-column: 2 / 4; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bars { display: grid; grid-template-columns: max-content 1fr max-content; gap: 8px 12px; align-items: center; } .bar { height: 12px; background: var(--blue); border-radius: 0 4px 4px 0; min-width: 2px; }
+.table { overflow-x: auto; } table { border-collapse: collapse; width: 100%; } th, td { padding: 7px 14px 7px 0; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-weight: 400; } th { color: var(--muted); } tbody th { color: var(--text); } th:first-child { text-align: left; } td small { display: block; color: var(--muted); } tr:last-child > * { border-bottom: 0; } .sum, .sum th { font-weight: 600; }
+dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); width: min(640px, 92vw); padding: 22px; } dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog label { display: block; margin: 12px 0 4px; } dialog input:not([type=checkbox]), textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); } textarea { min-height: 150px; resize: vertical; }
+dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, Menlo, monospace; max-height: 65vh; overflow: auto; }
+@media (max-width: 860px) { .columns, .detail { grid-template-columns: 1fr; } main, header { padding-left: 14px; padding-right: 14px; } .stages li { font-size: 0; } .stages li.now { font-size: 12px; overflow: visible; white-space: nowrap; } }
+</style>
+</head>
+<body>
+<header><h1>App factory</h1><span id="status" class="muted" role="status"></span><span class="grow"></span><button class="primary" id="add">New product</button></header>
+<main>
+  <div id="notice" role="alert"></div>
+  <div class="totals num" id="totals"></div>
+  <section><h2>Product lines</h2><div id="products"></div></section>
+  <div class="columns">
+    <section><h2>Agents at work</h2><div id="agents"></div></section>
+    <section><h2>Spend by agent</h2><div id="bars"></div></section>
+  </div>
+  <section><h2>Spend and tokens per agent and product</h2><div class="table" id="matrix"></div><p class="muted" style="margin-top:12px">Costs are list-price estimates from Claude Code. On a Claude subscription they show usage, not a bill. Tokens include cached input, which costs far less than new input.</p></section>
+</main>
+<dialog id="dialog"></dialog>
+<script>
+'use strict';
+if (location.hash.length > 1) { localStorage.setItem('factory-key', location.hash.slice(1)); history.replaceState(null, '', '/'); }
+const $ = (id) => document.getElementById(id);
+const h = (tag, props = {}, ...children) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) { if (v == null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else e.setAttribute(k, v === true ? '' : v); }
+  e.append(...children.flat(Infinity).filter((c) => c != null && c !== false).map((c) => (c instanceof Node ? c : String(c)))); return e;
+};
+const money = (n) => '$' + n.toFixed(2);
+const tokens = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n));
+const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const STAGES = [['slice', 'Slice'], ['prototype', 'Prototype'], ['build', 'Build'], ['verify', 'Verify'], ['package', 'Package'], ['deploy', 'Deploy'], ['monitor', 'Monitor']];
+const STATUS = { waiting_approval: ['Waiting for you', 'warn', '!'], blocked: ['Stuck', 'bad', '✕'], paused: ['Paused', 'warn', '‖'], budget: ['Budget used up', 'warn', '!'] };
+const open = new Set(JSON.parse(sessionStorage.getItem('open') || '[]'));
+const DEMO = window.FACTORY_DEMO; // set only on the published sample page
+let state = null; let previous = '';
+
+async function api(path, data) {
+  if (DEMO) return path === 'state' ? DEMO.state : DEMO.docs[path.slice(4)] ?? 'Not part of this sample.';
+  const r = await fetch('/api/' + path, { method: data ? 'POST' : 'GET', headers: { 'x-factory-key': localStorage.getItem('factory-key') || '', ...(data && { 'content-type': 'application/json' }) }, body: data && JSON.stringify(data) });
+  const text = await r.text();
+  if (!r.ok) { let m = text; try { m = JSON.parse(text).error; } catch {} throw new Error(m); }
+  return r.headers.get('content-type').startsWith('application/json') ? JSON.parse(text) : text;
+}
+const send = async (slug, type, extra = {}) => { try { await api('command', { slug, type, ...extra }); $('notice').textContent = state.running ? '' : 'Saved. It takes effect when you start "factory run".'; refresh(); } catch (e) { $('notice').textContent = e.message; } };
+
+function show(...content) { $('dialog').replaceChildren(...content); if (!$('dialog').open) $('dialog').showModal(); }
+const closeButton = (text = 'Close') => h('button', { type: 'button', onclick: () => $('dialog').close() }, text);
+function ask(title, hint, label, submit, { required = true, number = false } = {}) {
+  const field = number ? h('input', { id: 'field', type: 'number', min: 1, step: 'any', required: true }) : h('textarea', { id: 'field', required });
+  show(h('form', { onsubmit: (e) => { e.preventDefault(); $('dialog').close(); submit(field.value.trim()); } }, h('h2', {}, title), h('label', { for: 'field' }, hint), field, h('div', { class: 'actions' }, h('button', { class: 'primary' }, label), closeButton('Cancel'))));
+}
+async function doc(slug, name) { try { show(h('h2', {}, name), h('pre', {}, await api(`doc/${slug}/${name}`)), h('div', { class: 'actions' }, closeButton())); } catch (e) { $('notice').textContent = e.message; } }
+$('add').onclick = () => {
+  const name = h('input', { id: 'f-name', required: true, maxlength: 40 }); const req = h('textarea', { id: 'f-req', required: true }); const budget = h('input', { id: 'f-budget', type: 'number', min: 1, step: 'any', value: 15 }); const auto = h('input', { type: 'checkbox' });
+  const error = h('p', { role: 'alert' });
+  show(h('form', { onsubmit: async (e) => { e.preventDefault(); try { await api('products', { name: name.value, requirements: req.value, budgetUsd: budget.value, auto: auto.checked }); $('dialog').close(); refresh(); } catch (err) { error.textContent = err.message; } } },
+    h('h2', {}, 'New product'), h('label', { for: 'f-name' }, 'Name'), name, h('label', { for: 'f-req' }, 'What should it do, and for whom?'), req, h('label', { for: 'f-budget' }, 'Budget in US dollars'), budget, h('label', {}, auto, ' Build without waiting for my prototype review'), error, h('div', { class: 'actions' }, h('button', { class: 'primary' }, 'Create product'), closeButton('Cancel'))));
+};
+
+function statusOf(p) {
+  if (STATUS[p.status]) return STATUS[p.status];
+  if (p.stage === 'monitor') return p.deploy.health && !p.deploy.health.ok ? ['Live, health check failing', 'bad', '✕'] : ['Live', 'good', '✓'];
+  return ['Working', 'run', '●'];
+}
+function product(p) {
+  const at = STAGES.findIndex(([s]) => s === p.stage); const [label, tone, icon] = statusOf(p); const done = p.stories.filter((s) => s.status === 'done').length; const isOpen = open.has(p.slug);
+  const act = (text, fn, primary) => !DEMO && h('button', { class: primary && 'primary', onclick: fn }, text);
+  const held = p.status !== 'running'; const protoReview = p.stage === 'prototype' && p.status === 'waiting_approval';
+  const bySlug = { class: 'link' };
+  return h('div', { class: 'product' },
+    h('div', { class: 'row' },
+      h('button', { class: 'name', 'aria-expanded': String(isOpen), onclick: () => { isOpen ? open.delete(p.slug) : open.add(p.slug); sessionStorage.setItem('open', JSON.stringify([...open])); render(); } }, p.name),
+      h('span', { class: 'state ' + tone, 'data-icon': icon }, label), h('span', { class: 'grow' }),
+      p.stories.length ? h('span', { class: 'num muted' }, `${done} of ${p.stories.length} stories`) : null, h('span', { class: 'num muted' }, tokens(p.total.tokens) + ' tokens'), h('span', { class: 'num' }, `${money(p.total.costUsd)} of ${money(p.budgetUsd)}`)),
+    h('ol', { class: 'stages' }, STAGES.map(([id, text], i) => { const li = h('li', { class: i < at ? 'done' : i === at ? 'now ' + (tone === 'run' ? '' : tone) : '', 'aria-current': i === at && 'step' }, text); if (id === 'build' && i === at && p.stories.length) li.style.setProperty('--part', Math.max(6, 100 * done / p.stories.length) + '%'); return li; })),
+    p.needs && h('div', { class: 'needs' }, p.needs),
+    h('div', { class: 'actions' },
+      p.hasPrototype && h('a', { href: (DEMO ? 'prototype/' : '/prototype/') + p.slug + (DEMO ? '/' : ''), target: '_blank', rel: 'noopener' }, 'Open prototype'), !DEMO && p.stage === 'monitor' && p.deploy.url && h('a', { href: p.deploy.url, target: '_blank', rel: 'noopener' }, 'Open app'),
+      protoReview && act('Approve prototype', () => send(p.slug, 'approve'), true), protoReview && act('Send feedback', () => ask('Prototype feedback', 'What should change?', 'Send feedback', (text) => send(p.slug, 'feedback', { text }))),
+      p.status === 'waiting_approval' && p.stage === 'deploy' && act('Approve deploy', () => send(p.slug, 'approve'), true),
+      p.status === 'blocked' && act('Retry', () => ask('Retry ' + p.name, 'Hint for the agent, if you have one', 'Retry', (text) => send(p.slug, 'retry', { text }), { required: false }), true),
+      p.status === 'blocked' && p.stage === 'verify' && act('Accept open findings', () => send(p.slug, 'approve')),
+      p.status === 'budget' && act('Raise budget', () => ask('New budget', 'Total budget in US dollars', 'Save budget', (value) => send(p.slug, 'budget', { value }), { number: true }), true),
+      p.status === 'paused' && act('Resume', () => send(p.slug, 'resume'), true), !held && p.stage !== 'monitor' && act('Pause', () => send(p.slug, 'pause')),
+      p.stories.length > 0 && act('Request a change', () => ask('Change ' + p.name, 'What should be added or changed?', 'Send change', (text) => send(p.slug, 'change', { text })))),
+    isOpen && h('div', { class: 'detail' },
+      h('div', {}, p.epics.map((e) => [h('h3', {}, e.title), h('ul', {}, p.stories.filter((s) => s.epic === e.id).map((s) => { const [i, t, w] = { done: ['✓', 'good', 'done'], in_progress: ['●', 'run', 'in progress'], blocked: ['✕', 'bad', 'stuck'], todo: ['○', '', 'to do'] }[s.status]; return h('li', {}, h('span', { class: 'state ' + t, 'data-icon': i, title: w }, h('button', { ...bySlug, onclick: () => doc(p.slug, `stories/${s.id}.md`) }, s.title)), s.attempts > 1 ? h('span', { class: 'muted' }, ` ${s.attempts} attempts`) : null); }))]), p.epics.length ? null : h('p', { class: 'muted' }, 'Stories appear here once the requirements are sliced.')),
+      h('div', {}, h('h3', {}, 'Documents'), h('div', { class: 'row', style: 'margin-bottom:16px' }, ['REQUIREMENTS', 'BRIEF', 'ARCHITECTURE', 'PROTOTYPE', 'BACKLOG', 'STATUS'].map((d) => h('button', { ...bySlug, onclick: () => doc(p.slug, d + '.md') }, d[0] + d.slice(1).toLowerCase()))), h('h3', {}, 'Recent activity'), h('ul', { class: 'log', tabindex: 0 }, p.events.map((e) => h('li', {}, h('time', {}, clock(e.ts)), e.message))))));
+}
+
+function render() {
+  const focusable = () => [...$('products').querySelectorAll('button, a')]; const focused = focusable().indexOf(document.activeElement); const focusText = document.activeElement?.textContent;
+  const s = state; const names = Object.keys(s.byAgent).sort((a, b) => s.byAgent[b].costUsd - s.byAgent[a].costUsd);
+  const scroll = [...document.querySelectorAll('.log')].map((e) => e.scrollTop);
+  $('status').textContent = DEMO ? 'Recorded sample' : s.running ? 'Controller running' : 'Controller stopped, view only';
+  const total = (n, label) => h('div', {}, h('b', {}, n), h('span', { class: 'muted' }, label));
+  $('totals').replaceChildren(total(money(s.total.costUsd), 'spent'), total(tokens(s.total.tokens), 'tokens'), total(s.running ? `${s.agents.length} of ${s.maxAgents}` : '0', 'agents at work'), total(s.products.filter((p) => p.stage === 'monitor').length, 'products live'), total(s.products.filter((p) => STATUS[p.status]).length, 'need you'), total(tokens(s.total.peakContext), 'largest context'));
+  $('products').replaceChildren(...(s.products.length ? s.products.map(product) : [h('p', { class: 'muted' }, 'No products yet. Choose New product and describe what you want to build.')]));
+  const nameOf = (slug) => s.products.find((p) => p.slug === slug)?.name ?? slug;
+  $('agents').replaceChildren(...(s.agents.length ? s.agents.map((a) => h('div', { class: 'agent' }, h('strong', {}, a.role), h('span', {}, nameOf(a.product) + (a.story ? ', ' + a.story : '')), h('span', { class: 'num muted' }, `${tokens(a.context)} context, ${a.model}`), h('span', { class: 'act muted', title: a.activity }, a.activity))) : [h('p', { class: 'muted' }, 'No agents are running.')]));
+  const max = Math.max(...names.map((n) => s.byAgent[n].costUsd), 0.0001);
+  $('bars').replaceChildren(names.length ? h('div', { class: 'bars' }, names.flatMap((n) => { const t = s.byAgent[n]; const bar = h('div', { class: 'bar' }); bar.style.width = 100 * t.costUsd / max + '%'; const tip = `${n}: ${money(t.costUsd)}, ${t.runs} runs, ${tokens(t.tokens)} tokens, largest context ${tokens(t.peakContext)}`; return [h('span', {}, n), h('div', { title: tip }, bar), h('span', { class: 'num' }, money(t.costUsd))]; })) : h('p', { class: 'muted' }, 'Spend appears after the first agent finishes.'));
+  const cell = (t) => h('td', { class: 'num' }, t ? [money(t.costUsd), h('small', {}, tokens(t.tokens))] : '');
+  $('matrix').replaceChildren(names.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Product'), names.map((n) => h('th', { scope: 'col' }, n)), h('th', { scope: 'col' }, 'Total'))), h('tbody', {}, s.products.map((p) => h('tr', {}, h('th', { scope: 'row' }, p.name), names.map((n) => cell(p.byAgent[n])), cell(p.total))), h('tr', { class: 'sum' }, h('th', { scope: 'row' }, 'All products'), names.map((n) => cell(s.byAgent[n])), cell(s.total)))) : h('p', { class: 'muted' }, 'Nothing to show yet.'));
+  document.querySelectorAll('.log').forEach((e, i) => { e.scrollTop = scroll[i] || 0; });
+  if (focused >= 0) { const el = focusable()[focused]; if (el?.textContent === focusText) el.focus({ preventScroll: true }); }
+}
+async function refresh() {
+  try {
+    const next = await api('state'); const { generatedAt, ...rest } = next; const key = JSON.stringify(rest);
+    if (!state) $('notice').textContent = '';
+    state = next; if (key !== previous) { previous = key; render(); }
+    if ($('status').dataset.lost) { delete $('status').dataset.lost; $('notice').textContent = ''; render(); }
+  } catch (e) { $('status').dataset.lost = 1; $('status').textContent = ''; $('notice').textContent = e instanceof TypeError ? 'The factory is not responding. Start it with "factory run".' : e.message; }
+}
+if (DEMO) {
+  $('add').replaceWith(h('a', { href: DEMO.repo }, 'Get it on GitHub'));
+  $('notice').before(h('section', {}, h('h2', {}, 'From requirements to a running app'), h('p', {}, 'App factory is a team of AI agents that slices requirements, builds a prototype, writes and tests each story, reviews it, deploys it and repairs it. It runs on your own computer. This page is a read-only recording of one real product: open Tip splitter below to read its stories, documents and activity.')));
+  open.add(DEMO.state.products[0].slug); refresh();
+} else { refresh(); setInterval(refresh, 2000); }
+</script>
+</body>
+</html>

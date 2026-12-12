@@ -1,0 +1,19 @@
+{
+  "maxConcurrentAgents": 4,
+  "maxConcurrentStoriesPerProduct": 3,
+  "maxAttemptsPerStory": 3,
+  "maxFixCycles": 3,
+  "maxIncidentsPerDay": 3,
+  "contextPackChars": 24000,
+  "contextLimitTokens": 120000,
+  "agentTimeoutMinutes": 30,
+  "gateTimeoutMinutes": 10,
+  "defaultBudgetUsd": 15,
+  "escalationModel": "opus",
+  "dashboardPort": 4400,
+  "monitor": { "intervalSeconds": 15, "unhealthyAfter": 3 },
+  "sandbox": {
+    "allowedDomains": ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org"]
+  },
+  "copyleftLicenses": ["GPL", "AGPL", "SSPL", "BUSL"]
+}

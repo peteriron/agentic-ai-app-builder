@@ -1,0 +1,68 @@
+{
+  "skills": {
+    "to-tickets": {
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/to-tickets",
+      "license": "MIT",
+      "usedBy": "slicer",
+      "commit": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
+      "sha256": "f01d4ba79d0969a2fba7d7f674c56640e0deab25d05a54539073e09cde97264e"
+    },
+    "prototype": {
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/prototype",
+      "license": "MIT",
+      "usedBy": "prototyper",
+      "commit": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
+      "sha256": "1bb488144db7bc2bcbbe885f529ede9ed06e2735c89d3c21345a1c3400895d5a"
+    },
+    "frontend-design": {
+      "repo": "anthropics/skills",
+      "path": "skills/frontend-design",
+      "license": "Apache-2.0",
+      "usedBy": "prototyper",
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "sha256": "7e9c2af00fd5b3144f49ce6fb1b16037b392ab9c2f049423b0b6114d99381ba2"
+    },
+    "tdd": {
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/tdd",
+      "license": "MIT",
+      "usedBy": "builder",
+      "commit": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
+      "sha256": "afd5272f5d86fb35522b7848f6c058a2fd308c6eb73b4ffd3f924b35cc3a0454"
+    },
+    "diagnosing-bugs": {
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/diagnosing-bugs",
+      "license": "MIT",
+      "usedBy": "fixer",
+      "commit": "8497ce434abe59d36dc159ef47d46b4f84912c4f",
+      "sha256": "b0667089ab3091f5cede8746c655ce016226fb3f1f5a4bc6c84380eb3a572a2f"
+    },
+    "code-review": {
+      "repo": "getsentry/skills",
+      "path": "skills/code-review",
+      "license": "Apache-2.0",
+      "usedBy": "quality",
+      "commit": "c6bfe453920f579a497019f3b03e8adbf182c32d",
+      "sha256": "727fbe7026d40094e4e452f3e04a008d13c9cb8b4f269a16eaba6fc3a823ea54"
+    },
+    "security-review": {
+      "repo": "getsentry/skills",
+      "path": "skills/security-review",
+      "license": "Apache-2.0 (references CC BY-SA 4.0, OWASP)",
+      "usedBy": "security",
+      "commit": "c6bfe453920f579a497019f3b03e8adbf182c32d",
+      "sha256": "a39ecc0e4f57bc824e178f66fb0c2332db43021b34c6606a7cab541a7955f4d1"
+    },
+    "verification-before-completion": {
+      "repo": "obra/superpowers",
+      "path": "skills/verification-before-completion",
+      "license": "MIT",
+      "usedBy": "releaser",
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "sha256": "00e0f5cc32ea07f3be96207f3730ac92d37b0a536fcb81503b46f8adfb033168"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "app-factory",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Multi-product agentic app builder: requirements to monitored deployment, with file-based hand-offs and minimal context per agent.",
+  "type": "module",
+  "bin": { "factory": "bin/factory.mjs" },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "factory": "node bin/factory.mjs",
+    "start": "node bin/factory.mjs run",
+    "test": "node --test --test-timeout=120000 test/*.test.mjs",
+    "build-pages": "node scripts/build-pages.mjs",
+    "sync-skills": "node scripts/sync-skills.mjs"
+  }
+}
