@@ -74,3 +74,7 @@ The terse-output rules in `agents/_shared.md` are a short adaptation of the idea
 ## Tests
 
 `npm test` runs the real controller, git, sandbox and deploy code against a scripted stand-in for Claude, so it costs nothing.
+
+## Licence
+
+[MIT](LICENSE). The third-party skills in `skills/` keep their own licences, which are included in each folder.
