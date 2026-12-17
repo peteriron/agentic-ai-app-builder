@@ -77,6 +77,7 @@ export function createProduct({ name, requirements, budgetUsd, auto = false, com
     approvals: { prototype: !auto, deploy: Boolean(deployCommand) },
     compliance: compliance?.length ? compliance : ['GDPR data handling', 'WCAG 2.2 AA accessibility', 'open source licences'],
     deploy: deployCommand ? { target: 'command', command: deployCommand, url: deployUrl } : { target: 'local' },
+    theme: loadConfig().theme || null,
     contract: null, epics: [], stories: [], verify: { cycle: 0, lastSha: null }, releases: [], incidents: [],
   });
   const product = new Product(slug);

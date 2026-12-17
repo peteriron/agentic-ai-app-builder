@@ -47,6 +47,7 @@ Delete a product with the button on the dashboard or `factory delete <product>`.
 
 - `agents/<role>.md`: model, effort, spending cap per run, tools, skills and instructions
 - `factory.config.json`: parallelism, retries, limits, network allow-list
+- `"theme"` in `factory.config.json`: the house style for new products, from `themes/<name>/`. `theme.css` and `theme.js` are copied into every prototype and app, and `GUIDE.md` tells agents how to use them. Use `""` to let agents design each app themselves. Existing products keep their look until you run `factory restyle <product>`.
 - Deploy to your own platform: `factory new ... --deploy-command "npx wrangler deploy" --deploy-url https://...`. This runs your command outside the sandbox with your credentials, so every release waits for your approval. The default target runs the app on this Mac for as long as the controller runs.
 - Install `gitleaks`, `semgrep` and `trivy` for deeper scans. They are picked up automatically from `.cache/bin` or your `PATH`, and listed as skipped when missing. `.cache/` is not in git, so each clone needs its own copy.
 

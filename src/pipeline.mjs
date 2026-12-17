@@ -6,6 +6,7 @@ import * as g from './git.mjs';
 import { scan } from './scans.mjs';
 import { Semaphore, compactLog, now, packContext, readText } from './util.mjs';
 import { deployRelease, monitor } from './deploy.mjs';
+import { fillPrototype, installTheme, themeSection } from './theme.mjs';
 
 const HOLD = new Set(['waiting_approval', 'blocked', 'paused', 'budget']);
 const overlap = (a, b) => a.some((x) => b.some((y) => { const [p, q] = [x, y].map((s) => s.replace(/^\.\//, '').replace(/[/*]+$/, '')); return p === q || p.startsWith(q + '/') || q.startsWith(p + '/'); }));
@@ -47,6 +48,7 @@ export class Pipeline {
         { title: change ? 'Change request' : 'Requirements', body: change ?? p.read('REQUIREMENTS.md'), required: true },
         ...(change ? [...this.common(), { title: 'Current commands', body: this.commandList() }, { title: 'Existing stories', body: bullets(this.state.stories.map((s) => `${s.id} (${s.status}) ${s.title}`)) }] : []),
         { title: 'Compliance requirements', body: bullets(this.state.compliance) },
+        themeSection(this.state.theme, 'plan'),
         { title: 'Problem with your previous answer', body: problem },
         { title: 'Task', body: change ? 'Plan this change as new epics and stories. The current code is in the current directory.' : 'Slice these requirements. The app folder is empty, so there is nothing to explore.', required: true },
       ]);
@@ -74,7 +76,10 @@ export class Pipeline {
       fs.appendFileSync(p.file('REQUIREMENTS.md'), `\n## Change, ${now().slice(0, 10)}\n\n${change}\n`);
       delete this.state.pendingChange; this.state.verify.cycle = 0;
     }
+    // Not refreshed on later changes: the app keeps the version it was built and reviewed with.
+    if (!fs.existsSync(path.join(p.app, 'design', 'theme.css'))) installTheme(p.app, this.state.theme);
     await g.initRepo(p.app);
+    if (change) await g.commitAll(p.app, 'Add the house style');
     p.setStage(change ? 'build' : 'prototype');
   }
 
@@ -108,13 +113,17 @@ export class Pipeline {
   // 2. Clickable prototype, reviewed by a person unless the product runs with --auto
   async prototype() {
     const p = this.product; const cwd = p.file('prototype'); fs.mkdirSync(cwd, { recursive: true });
+    const page = path.join(cwd, 'index.html'); const { theme } = this.state;
+    fillPrototype(page, theme, false);
     const result = await this.agent('prototyper', { cwd, prompt: this.pack([
       ...this.common(),
+      themeSection(theme, 'prototype'),
       { title: 'Earlier decisions', body: p.read('PROTOTYPE.md') },
       { title: 'Feedback to apply', body: this.state.feedback ?? '', required: true },
       { title: 'Task', body: fs.existsSync(path.join(cwd, 'index.html')) ? 'Update `index.html` to apply the feedback.' : 'Build the prototype in `index.html`.', required: true },
     ]) });
-    if (result.status !== 'ok' || !fs.existsSync(path.join(cwd, 'index.html'))) return p.wait('blocked', `The prototype failed: ${result.error ?? 'no index.html was written'}`);
+    fillPrototype(page, theme);
+    if (result.status !== 'ok' || !fs.existsSync(page)) return p.wait('blocked', `The prototype failed: ${result.error ?? 'no index.html was written'}`);
     p.write('PROTOTYPE.md', result.output.decisions + '\n');
     delete this.state.feedback;
     p.event('prototype', result.output.summary);
@@ -152,6 +161,7 @@ export class Pipeline {
     const handoffs = story.blockedBy.map((b) => p.read(`handoffs/${b}.md`)).filter(Boolean).join('\n\n');
     const base = [
       ...this.common(), { title: 'Project commands', body: this.commandList(), required: true },
+      themeSection(this.state.theme, 'build'),
       { title: 'Prototype decisions', body: p.read('PROTOTYPE.md') },
       { title: 'Hand-offs from finished stories', body: handoffs },
       { title: 'Your story', body: p.read(`stories/${story.id}.md`), required: true },
@@ -366,6 +376,7 @@ export class Pipeline {
       case 'feedback': if (s.stage === 'prototype' && c.text) { s.feedback = c.text; resume(); } break;
       case 'change':
         if (!c.text) break;
+        if (c.restyle && this.config.theme) s.theme = this.config.theme;
         // Held until the current work is done, so running stories are not pulled out from under their agents.
         s.queuedChange = [s.queuedChange, c.text].filter(Boolean).join('\n\n'); p.save();
         break;

@@ -15,6 +15,7 @@ const HELP = `App factory
   factory approve <product>                          Accept the prototype, the deploy or the open findings
   factory feedback <product> "..."                   Ask for prototype changes
   factory change <product> "..."                     Add requirements to an existing product
+  factory restyle <product>                          Give an existing product the house style
   factory retry <product> [story] ["hint"]           Try blocked work again
   factory pause | resume <product>
   factory budget <product> <usd>                     Set a new budget
@@ -48,6 +49,7 @@ async function main() {
     case 'dashboard': { const { startServer } = await import('../src/server.mjs'); return console.log(`Dashboard: ${(await startServer({ port })).url}`); }
     case 'status': return status();
     case 'approve': case 'pause': case 'resume': case 'delete': return queue({ type: command });
+    case 'restyle': return queue({ type: 'change', restyle: true, text: 'Restyle every screen with the house style. Keep all features, routes, wording and data as they are. Replace the old CSS instead of layering the new style over it, and improve layout and states where the current screens are cramped or bare.' });
     case 'feedback': case 'change': return queue({ type: command, text: need(args.slice(1).join(' '), 'the text') });
     case 'retry': { const story = /^S\d+$/.test(args[1] ?? '') ? args[1] : undefined; return queue({ type: 'retry', story, text: args.slice(story ? 2 : 1).join(' ') || undefined }); }
     case 'budget': return queue({ type: 'budget', value: Number(need(args[1], 'the amount')) });

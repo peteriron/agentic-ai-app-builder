@@ -11,6 +11,7 @@
   "defaultBudgetUsd": 15,
   "escalationModel": "opus",
   "dashboardPort": 4400,
+  "theme": "leart",
   "monitor": { "intervalSeconds": 15, "unhealthyAfter": 3 },
   "sandbox": {
     "allowedDomains": ["registry.npmjs.org", "pypi.org", "files.pythonhosted.org"]

@@ -98,6 +98,26 @@ test('two product lines share one controller', async (t) => {
   await f.cli('run', '--once', '--port', '0'); assert.equal(f.state('demo').stage, 'monitor'); assert.equal(f.state('second').stage, 'monitor');
 });
 
+test('the house style reaches the prototype, the app and the agents that build screens', async (t) => {
+  const f = factory(t); await make(f, '--auto');
+  assert.equal((await f.cli('run', '--once', '--port', '0')).code, 0);
+  assert.match(f.read('prototype', 'index.html'), /<style id="theme">[\s\S]*--accent[\s\S]*<script id="theme-script">[\s\S]*data-theme-toggle[\s\S]*<h1>Prototype/);
+  assert.match(f.read('app', 'design', 'theme.css'), /--accent/);
+  for (const [role, seen] of [['slicer', true], ['prototyper', true], ['builder', true], ['security', false]]) assert.equal(f.calls().find((c) => c.role === role).prompt.includes('## House style'), seen, role);
+});
+
+test('a product without a house style stays as it is until it is restyled', async (t) => {
+  const f = factory(t, '', { theme: '' }); await make(f, '--auto');
+  assert.equal((await f.cli('run', '--once', '--port', '0')).code, 0);
+  assert.ok(!fs.existsSync(path.join(f.products, 'demo', 'app', 'design'))); assert.ok(f.calls().every((c) => !c.prompt.includes('## House style')));
+  const before = f.calls().length; const file = path.join(f.products, 'demo', 'product.json');
+  const env = { FACTORY_CONFIG: JSON.stringify({ theme: 'leart', monitor: { intervalSeconds: 0.3, unhealthyAfter: 3 } }) };
+  const again = (...a) => { const c = spawn(process.execPath, [bin, ...a], { env: { ...process.env, FACTORY_PRODUCTS: f.products, FACTORY_CLAUDE_BIN: path.join(here, 'fake-claude.mjs'), FAKE_DIR: f.dir, ...env } }); return new Promise((r) => c.on('close', r)); };
+  assert.equal(await again('restyle', 'demo'), 0); assert.equal(await again('run', '--once', '--port', '0'), 0);
+  assert.equal(JSON.parse(fs.readFileSync(file)).theme, 'leart'); assert.match(f.read('app', 'design', 'theme.js'), /data-theme-toggle/);
+  assert.ok(f.calls().slice(before).find((c) => c.role === 'builder').prompt.includes('## House style'));
+});
+
 test('deleting a product stops its app, keeps its files in the trash and leaves other products alone', async (t) => {
   const f = factory(t); await make(f, '--auto'); await f.cli('new', 'second', '--text', 'Another', '--auto'); const c = f.start('run', '--port', '0');
   await until(() => f.state().stage === 'monitor' && f.state('second').stage === 'monitor', 'both releases'); const { url } = f.state().deploy; const other = f.state('second').deploy.url;
