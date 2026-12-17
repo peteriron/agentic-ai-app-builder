@@ -97,3 +97,23 @@ test('two product lines share one controller', async (t) => {
   const f = factory(t); await make(f, '--auto'); await f.cli('new', 'second', '--text', 'Another', '--auto');
   await f.cli('run', '--once', '--port', '0'); assert.equal(f.state('demo').stage, 'monitor'); assert.equal(f.state('second').stage, 'monitor');
 });
+
+test('deleting a product stops its app, keeps its files in the trash and leaves other products alone', async (t) => {
+  const f = factory(t); await make(f, '--auto'); await f.cli('new', 'second', '--text', 'Another', '--auto'); const c = f.start('run', '--port', '0');
+  await until(() => f.state().stage === 'monitor' && f.state('second').stage === 'monitor', 'both releases'); const { url } = f.state().deploy; const other = f.state('second').deploy.url;
+  const [, origin, key] = c.text.match(/(http:\/\/127\.0\.0\.1:\d+)\/#(\S+)/);
+  assert.equal((await fetch(`${origin}/api/command`, { method: 'POST', body: JSON.stringify({ slug: 'demo', type: 'delete' }), headers: { 'x-factory-key': key } })).status, 202);
+  await until(() => !fs.existsSync(path.join(f.products, 'demo')), 'deletion');
+  await assert.rejects(fetch(url)); assert.equal((await fetch(other)).status, 200);
+  const [kept] = fs.readdirSync(path.join(f.products, '.trash')); const saved = JSON.parse(fs.readFileSync(path.join(f.products, '.trash', kept, 'product.json')));
+  assert.equal(saved.slug, 'demo'); assert.equal(saved.deleting, undefined, 'a restored product is not deleted again');
+  await until(() => !fs.readFileSync(path.join(f.products, 'MASTER.md'), 'utf8').includes('demo'), 'the overview');
+  assert.equal((await make(f, '--auto')).code, 0, 'the name is free again');
+});
+
+test('deleting a product while its agents work stops them', async (t) => {
+  const f = factory(t, '', {}, { FAKE_DELAY: '20000' }); await make(f, '--auto'); const c = f.start('run', '--port', '0');
+  await until(() => f.calls().length === 1, 'a running agent'); assert.equal((await f.cli('delete', 'demo')).code, 0);
+  await until(() => !fs.existsSync(path.join(f.products, 'demo')), 'deletion', 10000);
+  await new Promise((r) => setTimeout(r, 700)); assert.equal(fs.existsSync(path.join(f.products, 'demo')), false, 'nothing writes the folder back'); assert.equal(c.exitCode, null);
+});

@@ -18,6 +18,7 @@ const HELP = `App factory
   factory retry <product> [story] ["hint"]           Try blocked work again
   factory pause | resume <product>
   factory budget <product> <usd>                     Set a new budget
+  factory delete <product>                           Stop a product and move its files to products/.trash/
 
 Commands are queued on disk. A running controller picks them up at once, otherwise the next run does.`;
 
@@ -46,7 +47,7 @@ async function main() {
     }
     case 'dashboard': { const { startServer } = await import('../src/server.mjs'); return console.log(`Dashboard: ${(await startServer({ port })).url}`); }
     case 'status': return status();
-    case 'approve': case 'pause': case 'resume': return queue({ type: command });
+    case 'approve': case 'pause': case 'resume': case 'delete': return queue({ type: command });
     case 'feedback': case 'change': return queue({ type: command, text: need(args.slice(1).join(' '), 'the text') });
     case 'retry': { const story = /^S\d+$/.test(args[1] ?? '') ? args[1] : undefined; return queue({ type: 'retry', story, text: args.slice(story ? 2 : 1).join(' ') || undefined }); }
     case 'budget': return queue({ type: 'budget', value: Number(need(args[1], 'the amount')) });

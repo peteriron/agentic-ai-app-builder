@@ -39,6 +39,15 @@ export class Product {
     this.event(status, message);
     this.save();
   }
+  /** Move the whole product out of the way. It can be put back by moving the folder back. */
+  trash() {
+    const target = path.join(PRODUCTS, '.trash', `${this.slug}-${now().replace(/[:.]/g, '-')}`);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.renameSync(this.dir, target);
+    this.dir = target;
+    delete this.state.deleting;
+    this.event('deleted', 'Product deleted'); this.save();
+  }
   story(id) { return this.state.stories.find((s) => s.id === id); }
 
   takeInbox() {

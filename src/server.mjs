@@ -7,7 +7,7 @@ import { Product, createProduct, listSlugs, sendCommand, snapshot } from './stor
 import { KEY_FILE, ROOT, readText } from './util.mjs';
 
 const DOC = /^(REQUIREMENTS|BRIEF|ARCHITECTURE|PROTOTYPE|STATUS|BACKLOG)\.md$|^(stories|handoffs|reports|incidents)\/[\w.-]+\.md$/;
-const COMMANDS = new Set(['approve', 'feedback', 'change', 'retry', 'pause', 'resume', 'budget']);
+const COMMANDS = new Set(['approve', 'feedback', 'change', 'retry', 'pause', 'resume', 'budget', 'delete']);
 
 async function body(req) {
   let text = '';

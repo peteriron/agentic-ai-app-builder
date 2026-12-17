@@ -8,7 +8,7 @@ Turns high-level requirements into running, monitored apps. Each product is its 
 alias factory="node $PWD/bin/factory.mjs"
 factory new "Recipe box" --file requirements.md --budget 15
 factory run          # prints the dashboard link, then works until you press Ctrl+C
-factory --help       # approve, feedback, change, retry, pause, budget ...
+factory --help       # approve, feedback, change, retry, pause, budget, delete ...
 ```
 
 Needs Node 22+, git and a signed-in [Claude Code](https://code.claude.com) CLI. There are no npm dependencies. Agents use your Claude Code account, so runs count against your plan or API bill.
@@ -40,6 +40,8 @@ Orchestration is ordinary code in `src/pipeline.mjs`, so coordinating costs no t
 ## Files per product
 
 `product.json` is the state and `STATUS.md` the readable version. `BRIEF.md`, `ARCHITECTURE.md`, `PROTOTYPE.md`, `stories/`, `handoffs/`, `reports/` and `incidents/` carry the work between agents. `ledger.jsonl` records tokens and cost per run, `runs/` holds full transcripts, and `app/` is the app's own git repository. `products/MASTER.md` covers all lines. Stop at any time; the next `factory run` picks up from these files.
+
+Delete a product with the button on the dashboard or `factory delete <product>`. Its agents and local app stop, and its folder moves to `products/.trash/`. Move the folder back to `products/<name>/` to restore it, or remove it from there to free the space. An app you deployed to your own platform stays online.
 
 ## Settings
 

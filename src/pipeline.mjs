@@ -355,6 +355,7 @@ export class Pipeline {
   /** Commands from the CLI and the dashboard. */
   handle(c) {
     const p = this.product; const s = this.state;
+    if (s.deleting) return;
     p.event('command', `${c.type}${c.text ? `: ${c.text.slice(0, 200)}` : ''}`);
     const resume = () => { Object.assign(s, { status: 'running', needs: null }); p.save(); };
     switch (c.type) {
@@ -381,6 +382,8 @@ export class Pipeline {
         break;
       }
       case 'pause': if (!HOLD.has(s.status)) { Object.assign(s, { status: 'paused', needs: 'Paused by you.' }); p.save(); this.abort.abort(); } break;
+      // Saved first, so the controller finishes the job even if it is stopped halfway.
+      case 'delete': s.deleting = true; p.save(); this.abort.abort(); break;
       case 'resume': if (s.status === 'paused' || s.status === 'budget') resume(); break;
       case 'budget': if (Number(c.value) > 0) { s.budgetUsd = Number(c.value); if (s.status === 'budget') resume(); else p.save(); } break;
       default: p.event('ignored', `Unknown command ${c.type}`);

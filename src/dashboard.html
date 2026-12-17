@@ -20,6 +20,7 @@ p { margin: 0; } .muted { color: var(--muted); } .num { font-variant-numeric: ta
 button, input, textarea { font: inherit; color: inherit; }
 button { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
 button:hover { border-color: var(--muted); } button.primary { background: light-dark(#1b64be, #1b64be); border-color: transparent; color: #fff; }
+button.danger { color: light-dark(#b3261e, #ff8a80); } button.danger:hover { border-color: currentColor; }
 button.link { border: 0; background: none; padding: 0; color: var(--blue-ink); text-decoration: underline; text-underline-offset: 2px; }
 a { color: var(--blue-ink); } :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 section { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; }
@@ -98,6 +99,13 @@ function ask(title, hint, label, submit, { required = true, number = false } = {
   const field = number ? h('input', { id: 'field', type: 'number', min: 1, step: 'any', required: true }) : h('textarea', { id: 'field', required });
   show(h('form', { onsubmit: (e) => { e.preventDefault(); $('dialog').close(); submit(field.value.trim()); } }, h('h2', {}, title), h('label', { for: 'field' }, hint), field, h('div', { class: 'actions' }, h('button', { class: 'primary' }, label), closeButton('Cancel'))));
 }
+function confirmDelete(p) {
+  const online = p.deploy.target === 'command' && p.releases.some((r) => r.status === 'live');
+  show(h('form', { onsubmit: (e) => { e.preventDefault(); $('dialog').close(); send(p.slug, 'delete'); } }, h('h2', {}, `Delete ${p.name}?`),
+    h('p', {}, 'Its agents and any app running on this computer stop, and it disappears from the dashboard, along with its spend. Its files move to products/.trash/, where you can recover them or remove them for good.'),
+    online && h('p', { style: 'margin-top:10px' }, `The version at ${p.deploy.url} stays online. Remove it on your own platform.`),
+    h('div', { class: 'actions' }, h('button', { class: 'danger' }, 'Delete product'), h('button', { type: 'button', autofocus: true, onclick: () => $('dialog').close() }, 'Cancel'))));
+}
 async function doc(slug, name) { try { show(h('h2', {}, name), h('pre', {}, await api(`doc/${slug}/${name}`)), h('div', { class: 'actions' }, closeButton())); } catch (e) { $('notice').textContent = e.message; } }
 $('add').onclick = () => {
   const name = h('input', { id: 'f-name', required: true, maxlength: 40 }); const req = h('textarea', { id: 'f-req', required: true }); const budget = h('input', { id: 'f-budget', type: 'number', min: 1, step: 'any', value: 15 }); const auto = h('input', { type: 'checkbox' });
@@ -107,6 +115,7 @@ $('add').onclick = () => {
 };
 
 function statusOf(p) {
+  if (p.deleting) return ['Deleting', 'warn', '●'];
   if (STATUS[p.status]) return STATUS[p.status];
   if (p.stage === 'monitor') return p.deploy.health && !p.deploy.health.ok ? ['Live, health check failing', 'bad', '✕'] : ['Live', 'good', '✓'];
   return ['Working', 'run', '●'];
@@ -123,7 +132,7 @@ function product(p) {
       p.stories.length ? h('span', { class: 'num muted' }, `${done} of ${p.stories.length} stories`) : null, h('span', { class: 'num muted' }, tokens(p.total.tokens) + ' tokens'), h('span', { class: 'num' }, `${money(p.total.costUsd)} of ${money(p.budgetUsd)}`)),
     h('ol', { class: 'stages' }, STAGES.map(([id, text], i) => { const li = h('li', { class: i < at ? 'done' : i === at ? 'now ' + (tone === 'run' ? '' : tone) : '', 'aria-current': i === at && 'step' }, text); if (id === 'build' && i === at && p.stories.length) li.style.setProperty('--part', Math.max(6, 100 * done / p.stories.length) + '%'); return li; })),
     p.needs && h('div', { class: 'needs' }, p.needs),
-    h('div', { class: 'actions' },
+    !p.deleting && h('div', { class: 'actions' },
       p.hasPrototype && h('a', { href: (DEMO ? 'prototype/' : '/prototype/') + p.slug + (DEMO ? '/' : ''), target: '_blank', rel: 'noopener' }, 'Open prototype'), !DEMO && p.stage === 'monitor' && p.deploy.url && h('a', { href: p.deploy.url, target: '_blank', rel: 'noopener' }, 'Open app'),
       protoReview && act('Approve prototype', () => send(p.slug, 'approve'), true), protoReview && act('Send feedback', () => ask('Prototype feedback', 'What should change?', 'Send feedback', (text) => send(p.slug, 'feedback', { text }))),
       p.status === 'waiting_approval' && p.stage === 'deploy' && act('Approve deploy', () => send(p.slug, 'approve'), true),
@@ -131,7 +140,8 @@ function product(p) {
       p.status === 'blocked' && p.stage === 'verify' && act('Accept open findings', () => send(p.slug, 'approve')),
       p.status === 'budget' && act('Raise budget', () => ask('New budget', 'Total budget in US dollars', 'Save budget', (value) => send(p.slug, 'budget', { value }), { number: true }), true),
       p.status === 'paused' && act('Resume', () => send(p.slug, 'resume'), true), !held && p.stage !== 'monitor' && act('Pause', () => send(p.slug, 'pause')),
-      p.stories.length > 0 && act('Request a change', () => ask('Change ' + p.name, 'What should be added or changed?', 'Send change', (text) => send(p.slug, 'change', { text })))),
+      p.stories.length > 0 && act('Request a change', () => ask('Change ' + p.name, 'What should be added or changed?', 'Send change', (text) => send(p.slug, 'change', { text }))),
+      !DEMO && h('button', { class: 'danger', 'aria-label': 'Delete ' + p.name, onclick: () => confirmDelete(p) }, 'Delete')),
     isOpen && h('div', { class: 'detail' },
       h('div', {}, p.epics.map((e) => [h('h3', {}, e.title), h('ul', {}, p.stories.filter((s) => s.epic === e.id).map((s) => { const [i, t, w] = { done: ['✓', 'good', 'done'], in_progress: ['●', 'run', 'in progress'], blocked: ['✕', 'bad', 'stuck'], todo: ['○', '', 'to do'] }[s.status]; return h('li', {}, h('span', { class: 'state ' + t, 'data-icon': i, title: w }, h('button', { ...bySlug, onclick: () => doc(p.slug, `stories/${s.id}.md`) }, s.title)), s.attempts > 1 ? h('span', { class: 'muted' }, ` ${s.attempts} attempts`) : null); }))]), p.epics.length ? null : h('p', { class: 'muted' }, 'Stories appear here once the requirements are sliced.')),
       h('div', {}, h('h3', {}, 'Documents'), h('div', { class: 'row', style: 'margin-bottom:16px' }, ['REQUIREMENTS', 'BRIEF', 'ARCHITECTURE', 'PROTOTYPE', 'BACKLOG', 'STATUS'].map((d) => h('button', { ...bySlug, onclick: () => doc(p.slug, d + '.md') }, d[0] + d.slice(1).toLowerCase()))), h('h3', {}, 'Recent activity'), h('ul', { class: 'log', tabindex: 0 }, p.events.map((e) => h('li', {}, h('time', {}, clock(e.ts)), e.message))))));

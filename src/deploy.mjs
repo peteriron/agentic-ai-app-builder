@@ -81,9 +81,11 @@ function stopOrphan(p) {
   try { process.kill(-old.pid, 'SIGTERM'); } catch { /* already gone */ }
 }
 
+/** Stop a product's app for good, including one left by an earlier controller. */
+export async function retireApp(p) { stopOrphan(p); await stopApp(p.slug); }
+
 async function startLocal(p, release, signal) {
-  stopOrphan(p);
-  await stopApp(p.slug);
+  await retireApp(p);
   const port = p.state.deploy.port ??= await freePort();
   const app = serve(p, release, port);
   p.state.deploy.url = `http://127.0.0.1:${port}/`;

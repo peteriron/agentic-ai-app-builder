@@ -5,7 +5,7 @@ import { Pipeline } from './pipeline.mjs';
 import { AbortedError, BudgetError, Runner } from './runner.mjs';
 import { Product, listSlugs, writeMaster } from './store.mjs';
 import { PRODUCTS, Semaphore, loadConfig, sleep } from './util.mjs';
-import { stopAll } from './deploy.mjs';
+import { retireApp, stopAll } from './deploy.mjs';
 
 export class Controller {
   lines = new Map(); // slug -> { pipeline, busy }
@@ -41,10 +41,19 @@ export class Controller {
       const line = this.line(slug); const { pipeline } = line;
       for (const command of pipeline.product.takeInbox()) pipeline.handle(command);
       if (line.busy) continue;
+      if (pipeline.state.deleting) { line.busy = this.remove(pipeline.product).finally(() => { this.lines.delete(slug); }); continue; }
       if (pipeline.signal.aborted) { this.lines.delete(slug); continue; } // paused: start clean on the next tick
       pipeline.takeChange();
       if (pipeline.held) continue;
       line.busy = this.advance(pipeline).finally(() => { line.busy = null; });
+    }
+  }
+
+  /** Called once the line is quiet, so no agent or app is still writing to the folder. */
+  async remove(p) {
+    try { await retireApp(p); p.trash(); } catch (e) {
+      delete p.state.deleting;
+      p.wait('blocked', `The product could not be deleted: ${e.message}`);
     }
   }
 
@@ -68,7 +77,7 @@ export class Controller {
         const key = [...this.lines.values()].map((l) => l.pipeline.state.updatedAt).join();
         if (key !== last) { writeMaster(); last = key; }
         const lines = [...this.lines.values()];
-        if (once && lines.every((l) => (l.pipeline.held || l.pipeline.state.stage === 'monitor') && (!l.busy || l.pipeline.state.stage === 'monitor'))) break;
+        if (once && lines.every((l) => !l.pipeline.state.deleting && (l.pipeline.held || l.pipeline.state.stage === 'monitor') && (!l.busy || l.pipeline.state.stage === 'monitor'))) break;
         await sleep(300, this.stop.signal);
       }
     } finally {
