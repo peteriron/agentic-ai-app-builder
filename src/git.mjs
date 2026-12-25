@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { Semaphore } from './util.mjs';
 const exec = promisify(execFile);
 
 // Agents can write inside these repositories, so hooks and repo-configured programs stay off.
@@ -27,17 +28,20 @@ export async function initRepo(dir) {
 
 export const head = (dir, ref = 'HEAD') => git(dir, 'rev-parse', ref);
 
+// Git reads every worktree's files while adding or removing one, and fails on one that is half made. So one at a time.
+const worktrees = new Semaphore(1);
+
 /** Reuse a worktree left by an interrupted run, otherwise create one from main. */
-export async function ensureWorktree(repo, dir, branch) {
+export const ensureWorktree = (repo, dir, branch) => worktrees.use(async () => {
   if (fs.existsSync(path.join(dir, '.git'))) return;
   await git(repo, 'worktree', 'prune');
   const exists = await git(repo, 'branch', '--list', branch);
   await git(repo, 'worktree', 'add', '-q', dir, ...(exists ? [branch] : ['-b', branch, 'main']));
-}
-export async function dropWorktree(repo, dir, branch) {
+});
+export const dropWorktree = (repo, dir, branch) => worktrees.use(async () => {
   if (fs.existsSync(dir)) await git(repo, 'worktree', 'remove', '--force', dir);
   if (await git(repo, 'branch', '--list', branch)) await git(repo, 'branch', '-D', branch);
-}
+});
 
 export async function commitAll(dir, message) {
   await git(dir, 'add', '-A');

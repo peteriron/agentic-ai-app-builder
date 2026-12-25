@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { KEY_FILE, compactLog, packContext } from '../src/util.mjs';
 import { run } from '../src/exec.mjs';
+import { dropWorktree, ensureWorktree, git, initRepo } from '../src/git.mjs';
 import { loadRole } from '../src/runner.mjs';
 import { SCHEMAS } from '../src/schemas.mjs';
 
@@ -15,6 +16,12 @@ test('compactLog keeps the failure and drops the noise', () => {
 test('packContext trims optional sections and never required ones', () => {
   const out = packContext([{ title: 'Big', body: 'x'.repeat(9000) }, { title: 'Story', body: 'y'.repeat(3000), required: true }], 5000);
   assert.ok(out.length <= 5100); assert.ok(out.includes('y'.repeat(3000))); assert.match(out, /trimmed/);
+});
+test('stories that start and finish together do not break each other\'s worktrees', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'worktree-test-')); const app = path.join(dir, 'app'); await initRepo(app);
+  const all = (fn) => Promise.all([...Array(8)].map((_, i) => fn(app, path.join(dir, `S${i}`), `story/S${i}`)));
+  for (let round = 0; round < 3; round++) { await all(ensureWorktree); assert.equal((await git(app, 'worktree', 'list')).split('\n').length, 9); await all(dropWorktree); }
+  assert.equal(await git(app, 'branch', '--list', 'story/*'), ''); fs.rmSync(dir, { recursive: true });
 });
 test('every role has settings and a schema', () => {
   for (const role of Object.keys(SCHEMAS)) { const r = loadRole(role); assert.ok(r.model && r.effort && r.maxUsd > 0 && r.tools.length, role); }
