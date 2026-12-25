@@ -35,7 +35,13 @@ export class Pipeline {
   common() {
     return [{ title: 'Product brief', body: this.product.read('BRIEF.md') }, { title: 'Architecture', body: this.product.read('ARCHITECTURE.md') }];
   }
-  pack(sections) { return packContext(sections, this.config.contextPackChars); }
+  /** The prompt, and the names of the documents in it for the dashboard. */
+  pack(sections) { return { prompt: packContext(sections, this.config.contextPackChars), sent: sections.filter((s) => s.body?.trim()).map((s) => s.title) }; }
+  /** Show on the dashboard what the orchestrator is doing while `fn` runs. */
+  async job(text, fn, story = null) {
+    const id = Symbol(text); this.runner.jobs.set(id, { product: this.product.slug, text, story, startedAt: now() });
+    try { return await fn(); } finally { this.runner.jobs.delete(id); }
+  }
   commandList() { const c = this.state.contract; return `${bullets(Object.entries(c.commands).filter(([, v]) => v).map(([k, v]) => `${k}: \`${v}\``))}\n- health path: ${c.healthPath}`; }
 
   // 1. Requirements to epics and stories
@@ -44,7 +50,7 @@ export class Pipeline {
     fs.mkdirSync(p.app, { recursive: true });
     let problem = ''; let out;
     for (let i = 0; i < 2 && !out; i++) {
-      const prompt = this.pack([
+      const pack = this.pack([
         { title: change ? 'Change request' : 'Requirements', body: change ?? p.read('REQUIREMENTS.md'), required: true },
         ...(change ? [...this.common(), { title: 'Current commands', body: this.commandList() }, { title: 'Existing stories', body: bullets(this.state.stories.map((s) => `${s.id} (${s.status}) ${s.title}`)) }] : []),
         { title: 'Compliance requirements', body: bullets(this.state.compliance) },
@@ -52,7 +58,7 @@ export class Pipeline {
         { title: 'Problem with your previous answer', body: problem },
         { title: 'Task', body: change ? 'Plan this change as new epics and stories. The current code is in the current directory.' : 'Slice these requirements. The app folder is empty, so there is nothing to explore.', required: true },
       ]);
-      const result = await this.agent('slicer', { prompt, cwd: p.app });
+      const result = await this.agent('slicer', { ...pack, cwd: p.app });
       if (result.status !== 'ok') { problem = result.error ?? result.status; continue; }
       problem = this.checkPlan(result.output);
       if (!problem) out = result.output;
@@ -115,7 +121,7 @@ export class Pipeline {
     const p = this.product; const cwd = p.file('prototype'); fs.mkdirSync(cwd, { recursive: true });
     const page = path.join(cwd, 'index.html'); const { theme } = this.state;
     fillPrototype(page, theme, false);
-    const result = await this.agent('prototyper', { cwd, prompt: this.pack([
+    const result = await this.agent('prototyper', { cwd, ...this.pack([
       ...this.common(),
       themeSection(theme, 'prototype'),
       { title: 'Earlier decisions', body: p.read('PROTOTYPE.md') },
@@ -175,7 +181,7 @@ export class Pipeline {
       const role = problem ? 'fixer' : story.kind === 'release' ? 'releaser' : 'builder';
       const result = await this.agent(role, {
         cwd: dir, story: story.id, model: story.attempts > 2 ? this.config.escalationModel : undefined,
-        prompt: this.pack([...base, { title: 'What is wrong now', body: problem, required: true }]),
+        ...this.pack([...base, { title: 'What is wrong now', body: problem, required: true }]),
       });
       if (result.status === 'ok' && result.output.status === 'blocked') { problem = `An agent reported this blocker: ${result.output.blocker ?? result.output.summary}`; continue; }
       if (result.status === 'ok') handoff = result.output.handoff;
@@ -202,24 +208,24 @@ export class Pipeline {
     const left = await g.hasConflictMarkers(dir, await g.conflicts(dir));
     if (left.length) return `Merge conflict markers are still in: ${left.join(', ')}`;
     await g.commitAll(dir, `${story.id} ${story.title}`);
-    let problem = await this.gates(dir);
+    let problem = await this.gates(dir, story.id);
     if (problem) return problem;
     return this.mergeLock.use(async () => {
       const before = await g.head(dir);
       const files = await g.mergeMain(dir);
       if (files.length) return `Merging the latest main into this story conflicts in: ${files.join(', ')}. Resolve the conflicts in these files.`;
-      if ((await g.head(dir)) !== before && (problem = await this.gates(dir))) return `After merging the latest main:\n${problem}`;
+      if ((await g.head(dir)) !== before && (problem = await this.gates(dir, story.id))) return `After merging the latest main:\n${problem}`;
       await g.git(this.product.app, 'merge', '--ff-only', '-q', `story/${story.id}`);
       return '';
     });
   }
 
   /** Run the product's own commands. Returns a compact failure report or ''. */
-  async gates(dir) {
+  async gates(dir, story) {
     const { commands } = this.state.contract;
     for (const name of ['install', 'lint', 'build', 'test']) {
       if (!commands[name]) continue;
-      const r = await run(commands[name], { cwd: dir, network: name === 'install', timeoutMs: this.config.gateTimeoutMinutes * 60000, signal: this.signal });
+      const r = await this.job(`Checking ${story ?? 'main'}: ${name}`, () => run(commands[name], { cwd: dir, network: name === 'install', timeoutMs: this.config.gateTimeoutMinutes * 60000, signal: this.signal }), story);
       this.signal.throwIfAborted();
       if (!r.ok) return `The ${name} command failed: \`${commands[name]}\` (exit ${r.code})\n\n<untrusted>\n${compactLog(r.output)}\n</untrusted>`;
     }
@@ -243,7 +249,7 @@ export class Pipeline {
       this.addWork({ epicTitle: 'Fixes', title: 'Main does not pass its checks', what: failed, acceptance: ['All project commands pass'] });
       return p.setStage('build');
     }
-    const scans = await scan(app, this.config, this.signal);
+    const scans = await this.job('Running the scanners', () => scan(app, this.config, this.signal));
     const scanText = scans.map((s) => `${s.ok ? 'pass' : 'ATTENTION'}: ${s.name}\n${s.detail}`).join('\n\n');
     // After the first pass, only re-run reviewers with open findings, plus security, on just the new changes.
     const previous = v.open ?? {};
@@ -254,7 +260,7 @@ export class Pipeline {
     const acceptance = this.state.stories.filter((s) => s.kind === 'feature' && (!v.at || s.doneAt > v.at)).map((s) => p.read(`stories/${s.id}.md`)).join('\n');
 
     const reviews = await Promise.all(roles.map(async (role) => {
-      const result = await this.agent(role, { cwd: app, prompt: this.pack([
+      const result = await this.agent(role, { cwd: app, ...this.pack([
         ...this.common(),
         { title: 'Compliance requirements', body: role === 'compliance' ? bullets(this.state.compliance) : '' },
         { title: 'Stories and acceptance criteria', body: role === 'quality' ? acceptance : '' },
@@ -309,7 +315,7 @@ export class Pipeline {
     for (const name of ['install', 'build']) {
       const command = this.state.contract.commands[name];
       if (!command) continue;
-      const r = await run(command, { cwd: dir, network: name === 'install', timeoutMs: this.config.gateTimeoutMinutes * 60000, signal: this.signal });
+      const r = await this.job(`Clean release build: ${name}`, () => run(command, { cwd: dir, network: name === 'install', timeoutMs: this.config.gateTimeoutMinutes * 60000, signal: this.signal }));
       this.signal.throwIfAborted();
       if (!r.ok) {
         this.addWork({ epicTitle: 'Fixes', title: 'A clean release build fails', what: `\`${command}\` fails on a fresh checkout.\n\n<untrusted>\n${compactLog(r.output)}\n</untrusted>`, acceptance: [`\`${command}\` passes on a fresh checkout`] });
@@ -329,7 +335,7 @@ export class Pipeline {
   // 6. Deploy and watch
   async deploy() {
     const release = this.state.releases.at(-1);
-    const { ok, incident } = await deployRelease(this, release);
+    const { ok, incident } = await this.job(`Deploying release ${release.number}`, () => deployRelease(this, release));
     if (this.signal.aborted) return;
     if (!ok) return this.recover(incident, release);
     Object.assign(release, { status: 'live', deployedAt: now() });
@@ -350,7 +356,7 @@ export class Pipeline {
     p.event('incident', `${id} ${incident.title}`); p.save();
     const recent = this.state.incidents.filter((i) => Date.now() - Date.parse(i.at) < 864e5 && !i.reset);
     if (recent.length > this.config.maxIncidentsPerDay) return p.wait('blocked', `${recent.length} incidents in 24 hours, so automatic repair has stopped. See incidents/${id}.md, then retry.`);
-    const result = await this.agent('diagnoser', { cwd: p.app, story: id, prompt: this.pack([
+    const result = await this.agent('diagnoser', { cwd: p.app, story: id, ...this.pack([
       ...this.common(), { title: 'Project commands', body: this.commandList() },
       { title: 'Incident', body: `${incident.title}\n\n<untrusted>\n${incident.detail}\n</untrusted>`, required: true },
       { title: 'Task', body: 'Find the cause in the current directory and write the story that fixes it.', required: true },

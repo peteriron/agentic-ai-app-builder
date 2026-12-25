@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { KEY_FILE, compactLog, packContext } from '../src/util.mjs';
 import { run } from '../src/exec.mjs';
 import { dropWorktree, ensureWorktree, git, initRepo } from '../src/git.mjs';
@@ -37,4 +38,21 @@ test('the sandbox blocks outside writes, secrets and the network', { skip: proce
   assert.equal((await run(`cat ${JSON.stringify(KEY_FILE)}`, { cwd })).ok, false);
   process.env.MY_TOKEN = 'secret'; assert.doesNotMatch((await run('env', { cwd })).output, /MY_TOKEN/);
   fs.rmSync(cwd, { recursive: true });
+});
+
+const { readRun, floorAt } = vm.runInNewContext(`${fs.readFileSync(new URL('../src/floor.js', import.meta.url), 'utf8')}; ({ readRun, floorAt })`, { window: { matchMedia: () => ({}) } });
+const recorded = (...rows) => readRun(rows.map(([type, message, runId], i) => ({ ts: new Date(i * 1000).toISOString(), type, message, runId })));
+const plain = (x) => JSON.parse(JSON.stringify(x)); // values from another vm context have other prototypes
+test('a replay shows who works on what, what is being checked and what is merged', () => {
+  const stories = [{ id: 'S1', title: 'One' }, { id: 'S2', title: 'Two' }];
+  const run = recorded(['agent', 'slicer started', 'a'], ['agent', 'slicer finished: ok', 'a'], ['stage', 'Entered build'], ['agent', 'builder started on S1', 'b'], ['agent', 'builder started on S2', 'c'], ['agent', 'builder finished on S1: ok', 'b'], ['story', 'S1 merged after 1 attempt: One'], ['agent', 'builder finished on S2: error (exit code 1)', 'c'], ['story_blocked', 'S2 needs help: no']);
+  const at = (n) => { const f = floorAt(run, n, stories); return plain([f.stage, f.agents.map((a) => `${a.role} ${a.story}`), f.stories.map((s) => s.status)]); };
+  assert.deepEqual(at(1), ['slice', ['slicer null'], []]);
+  assert.deepEqual(at(5), ['build', ['builder S1', 'builder S2'], ['in_progress', 'in_progress']]);
+  assert.deepEqual(at(6), ['build', ['builder S2'], ['checking', 'in_progress']]);
+  assert.deepEqual(at(9), ['build', [], ['done', 'blocked']]);
+});
+test('an agent cut off by a crash does not stay on the floor', () => {
+  const run = recorded(['stage', 'Entered build'], ['agent', 'builder started on S1', 'a'], ['agent', 'fixer started on S1', 'b'], ['agent', 'fixer finished on S1: ok', 'b']);
+  assert.deepEqual(plain(floorAt(run, 4, []).agents.map((a) => a.role)), ['fixer']); assert.equal(floorAt(run, run.length, []).agents.length, 0);
 });

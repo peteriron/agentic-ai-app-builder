@@ -50,8 +50,12 @@ function settings(config) {
 const contextOf = (u) => (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
 const isRateLimit = (r) => r && r.is_error && (r.api_error_status === 429 || r.api_error_status === 529 || /usage limit|rate limit|hit your .*limit|overloaded/i.test(String(r.result ?? '')));
 
+/** One line about what an agent handed back. */
+const returned = (o) => (o ? String(o.summary ?? o.verdict ?? o.rootCause ?? (o.epics ? `A brief, an architecture and stories: ${o.epics.flatMap((e) => e.stories).length}` : '')).slice(0, 300) : '');
+
 export class Runner {
   active = new Map();
+  jobs = new Map(); // what the orchestrator itself is doing, for the dashboard
   constructor({ config, semaphore, signal }) {
     Object.assign(this, { config, semaphore, signal });
     this.bin = process.env.FACTORY_CLAUDE_BIN || 'claude';
@@ -60,7 +64,7 @@ export class Runner {
   spentInFlight(slug) { return [...this.active.values()].filter((a) => a.product === slug).reduce((n, a) => n + a.maxUsd, 0); }
 
   /** Run a role to completion and return its structured output. */
-  async run(product, roleName, { prompt, cwd, story = null, model, signal }) {
+  async run(product, roleName, { prompt, sent = [], cwd, story = null, model, signal }) {
     const role = loadRole(roleName);
     if (model) role.model = model;
     for (let limited = 0; ;) {
@@ -71,7 +75,7 @@ export class Runner {
         // Parallel runs reserve their cap, so together they cannot pass the product budget.
         const left = unspent - this.spentInFlight(product.slug);
         if (left < MIN_RUN_USD) return { status: 'reserved' };
-        return this.#once(product, role, { prompt, cwd, story, signal, maxUsd: Math.min(role.maxUsd, left) });
+        return this.#once(product, role, { prompt, sent, cwd, story, signal, maxUsd: Math.min(role.maxUsd, left) });
       });
       if (result.status === 'reserved') await sleep(1000, signal ?? this.signal);
       else if (result.status === 'rate_limited') {
@@ -82,7 +86,7 @@ export class Runner {
     }
   }
 
-  async #once(product, role, { prompt, cwd, story, signal, maxUsd }) {
+  async #once(product, role, { prompt, sent, cwd, story, signal, maxUsd }) {
     const id = `${role.role}-${randomUUID().slice(0, 8)}`;
     const transcript = product.file('runs', `${id}.jsonl`);
     fs.mkdirSync(path.dirname(transcript), { recursive: true });
@@ -96,9 +100,10 @@ export class Runner {
       '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence',
       '--permission-mode', 'acceptEdits', '--permission-prompts', 'none',
     ];
-    const info = { id, product: product.slug, role: role.role, model: role.model, story, startedAt: now(), maxUsd, context: 0, turns: 0, activity: 'starting' };
+    const info = { id, product: product.slug, role: role.role, model: role.model, story, startedAt: now(), maxUsd, context: 0, turns: 0, activity: 'starting', sent, promptChars: prompt.length, steps: [] };
     this.active.set(id, info);
-    product.event('agent', `${role.role} started${story ? ` on ${story}` : ''}`, { runId: id });
+    // floor.js reads role, story and result back from these two messages, so keep their form.
+    product.event('agent', `${role.role} started${story ? ` on ${story}` : ''}`, { runId: id, sent, promptChars: prompt.length });
 
     const env = { ...process.env, npm_config_cache: path.join(CACHE, 'npm'), BASH_MAX_OUTPUT_LENGTH: '8000', BASH_DEFAULT_TIMEOUT_MS: '180000', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' };
     fs.mkdirSync(env.npm_config_cache, { recursive: true });
@@ -125,6 +130,7 @@ export class Runner {
       if (tool) {
         const target = tool.input?.file_path ? path.relative(cwd, tool.input.file_path) : tool.input?.description ?? tool.input?.pattern ?? '';
         info.activity = `${tool.name === 'StructuredOutput' ? 'reporting result' : tool.name} ${target}`.trim().slice(0, 120);
+        if (info.steps.at(-1)?.text !== info.activity) info.steps = [...info.steps.slice(-19), { at: now(), text: info.activity }];
       }
     };
 
@@ -161,7 +167,7 @@ export class Runner {
     const status = stopped ?? (output ? 'ok' : isRateLimit(final) ? 'rate_limited' : final?.subtype === 'error_max_budget_usd' ? 'run_budget' : 'error');
     const error = status === 'ok' ? null : String(final?.result || stderr.trim() || `exit code ${code}`).slice(0, 500);
     appendJsonl(product.file('ledger.jsonl'), { ts: now(), runId: id, role: role.role, model: role.model, story, status, ...totals, peakContext, costUsd, ...(estimated && { estimated }), turns: info.turns, ms: Date.now() - started, ...(error && { error }) });
-    product.event('agent', `${role.role} finished${story ? ` on ${story}` : ''}: ${status}${error ? ` (${error.slice(0, 160)})` : ''}`, { runId: id });
+    product.event('agent', `${role.role} finished${story ? ` on ${story}` : ''}: ${status}${error ? ` (${error.slice(0, 160)})` : ''}`, { runId: id, returned: returned(output) });
     if (status === 'aborted') throw new AbortedError('Stopped');
     // Nothing a retry can fix: the CLI is missing or not signed in.
     if (status === 'error' && (code === -1 || /not logged in|invalid api key|authentication|\/login/i.test(error))) throw new Error(`Cannot start agents: ${error}`);

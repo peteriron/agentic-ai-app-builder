@@ -27,6 +27,12 @@ Needs Node 22+, git and a signed-in [Claude Code](https://code.claude.com) CLI. 
 
 Orchestration is ordinary code in `src/pipeline.mjs`, so coordinating costs no tokens.
 
+## Watch it work
+
+The factory floor on the dashboard shows the orchestrator, its agents and the work moving between them. Documents travel down to an agent when it starts and its result travels back. Story chips show what is waiting, with an agent, being checked, merged or stuck. Click an agent to see what it was given, its steps and how full its context is. Click the orchestrator for its latest decisions.
+
+Choose Replay to play back any product from `events.jsonl`, with long waits shortened. Runs recorded before this feature replay too, but without the list of documents handed over. With reduced motion turned on in your system settings, the floor updates without movement.
+
 ## How context stays small
 
 - Every agent is a new process that does one task and exits. Nothing carries over except files.
@@ -72,7 +78,7 @@ The terse-output rules in `agents/_shared.md` are a short adaptation of the idea
 
 ## Sample page
 
-`npm run build-pages -- <product>` writes a read-only recording of a product to `docs/`, which GitHub Pages serves. It publishes that product's documents and activity, so only use it for products you want public.
+`npm run build-pages -- <product>` writes a read-only recording of a product to `docs/`, which GitHub Pages serves. It publishes that product's documents and its full activity log, so only use it for products you want public.
 
 ## Tests
 

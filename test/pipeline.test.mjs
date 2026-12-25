@@ -39,6 +39,8 @@ test('requirements go all the way to a live app, with context handed over in fil
   assert.ok(Math.abs(alpha.at - beta.at) < 1500, 'independent stories start together');
   assert.match(f.read('STATUS.md'), /\$0\.10 of \$15/); assert.match(fs.readFileSync(path.join(f.products, 'MASTER.md'), 'utf8'), /demo/);
   assert.equal(calls.filter((c) => c.role === 'quality').length, 1, 'clean reviewers are not re-run after release files');
+  const events = f.read('events.jsonl').trim().split('\n').map((l) => JSON.parse(l)); const start = events.find((e) => e.message === 'builder started on S2');
+  assert.ok(start.sent.includes('Hand-offs from finished stories') && start.sent.includes('Your story')); assert.equal(events.find((e) => e.message === 'builder finished on S2: ok' && e.runId === start.runId).returned, 'Built');
 });
 
 test('a failed check, a merge conflict and a review finding are each repaired', async (t) => {
@@ -71,6 +73,7 @@ test('prototype review, feedback, a later change and the dashboard key', async (
   assert.equal((await post({ slug: 'demo', type: 'approve' }, { origin: 'http://evil.test' })).status, 403);
   assert.equal((await fetch(`${origin}/api/doc/demo/..%2f..%2fcalls.jsonl`, { headers: { 'x-factory-key': key } })).status, 404);
   assert.match((await fetch(`${origin}/prototype/demo`)).headers.get('content-security-policy'), /sandbox/);
+  assert.equal((await fetch(`${origin}/api/events/demo`)).status, 401); assert.equal((await (await fetch(`${origin}/api/events/demo`, { headers: { 'x-factory-key': key } })).json())[0].type, 'created');
   await post({ slug: 'demo', type: 'feedback', text: 'Make it green' });
   await until(() => f.calls().some((x) => x.role === 'prototyper' && x.prompt.includes('Make it green')) && f.state().status === 'waiting_approval', 'second prototype');
   await post({ slug: 'demo', type: 'approve' }); await until(() => f.state().stage === 'monitor', 'release');
