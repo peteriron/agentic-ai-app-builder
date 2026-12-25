@@ -1,6 +1,6 @@
 {
   "name": "app-factory",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "license": "MIT",
   "description": "Multi-product agentic app builder: requirements to monitored deployment, with file-based hand-offs and minimal context per agent.",
